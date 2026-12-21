@@ -1,0 +1,104 @@
+# Dependencies
+**/node_modules/
+**/vendor/
+**/vendor_backup*/
+**/vendor_backup_*/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Build output
+**/dist/
+**/build/
+**/coverage/
+
+# Laravel runtime and private data
+/backend/storage/*
+!/backend/storage/.gitignore
+/backend/bootstrap/cache/*
+!/backend/bootstrap/cache/.gitignore
+
+# Databases, dumps and backups
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+*.backup
+*.old
+*.tmp
+*.log
+*.backup_*
+
+# Credentials and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+auth.json
+credentials.json
+secrets.json
+
+# Test and cache files
+.phpunit.cache/
+.phpunit.result.cache
+.phpunit-watcher.yml
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.cache/
+.tmp/
+
+# IDE and operating system
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+# Legacy system - never publish
+/sghul/
+
+# Local AI Studio workspace
+/.aistudio/
+
+# Local backups
+*.backup_*
+*.bak
+# All backup variations
+*.backup*
+*backup*
+*.bak
+*.old
+*.orig
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Local test results
+.phpunit.result.cache
+phpunit-result.txt
+*.tsbuildinfo
+
+# Local configuration and credentials
+auth.json
+credentials.json
+secrets.json
+# Exclusoes da estrutura auxiliar
+/src/
+/public/
+/index.html
+/metadata.json
+/package.json
+/bun.lock
+/tsconfig.json
+/vite.config.ts
+/walkthrough.md
+/database_delivery/

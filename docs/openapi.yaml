@@ -1,0 +1,1194 @@
+openapi: 3.1.0
+info:
+  title: SGHUL Next Generation REST API
+  version: 1.0.0
+  description: >
+    Contrato oficial da API REST do Sistema Inteligente de Gestão de Horários da Universidade Licungo.
+    Autenticação stateful baseada em cookies seguros (Laravel Sanctum) e protecção CSRF via X-XSRF-TOKEN.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Ambiente de desenvolvimento local Laravel
+  - url: https://api.horarios.unilicungo.ac.mz/api/v1
+    description: Ambiente institucional de produção
+
+tags:
+  - name: Saúde
+  - name: Público
+  - name: Portal Público
+  - name: Autenticação
+  - name: Dashboard
+  - name: Estrutura Académica
+  - name: Planeamento e Horários
+  - name: Publicação e Auditoria
+  - name: Relatórios
+
+paths:
+  /health:
+    get:
+      tags: [Saúde]
+      summary: Verifica estado da API e ligação ao MySQL/MariaDB
+      responses:
+        '200':
+          description: Serviço operacional
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Base de dados indisponível
+
+  /public/settings:
+    get:
+      tags: [Público]
+      summary: Obtém configurações institucionais públicas
+      responses:
+        '200':
+          description: Configurações carregadas
+
+  /public/semesters:
+    get:
+      tags: [Público]
+      summary: Lista semestres que possuem pelo menos um curso publicado
+      responses:
+        '200':
+          description: Lista de semestres publicados
+
+  /public/courses:
+    get:
+      tags: [Público]
+      summary: Lista cursos publicados num semestre
+      parameters:
+        - name: semester_id
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Lista de cursos publicados
+
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      summary: Inicia sessão via Laravel Sanctum (requer cookie prévio de /sanctum/csrf-cookie)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                remember:
+                  type: boolean
+      responses:
+        '200':
+          description: Utilizador autenticado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/User'
+                  message:
+                    type: string
+        '422':
+          description: Credenciais inválidas ou erro de validação
+        '429':
+          description: Limite de tentativas excedido
+
+  /auth/me:
+    get:
+      tags: [Autenticação]
+      summary: Devolve o utilizador autenticado e o seu âmbito
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Dados do utilizador autenticado
+        '401':
+          description: Não autenticado
+
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      summary: Termina a sessão actual e invalida o token CSRF
+      security:
+        - sanctumCookie: []
+      responses:
+        '204':
+          description: Sessão encerrada
+
+  /auth/password:
+    put:
+      tags: [Autenticação]
+      summary: Altera a palavra-passe do utilizador autenticado
+      security:
+        - sanctumCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Palavra-passe actualizada
+
+  /auth/forgot-password:
+    post:
+      tags: [Autenticação]
+      summary: Solicita ligação de recuperação de palavra-passe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: Mensagem neutra de envio
+
+  /auth/reset-password:
+    post:
+      tags: [Autenticação]
+      summary: Redefine palavra-passe com token de recuperação
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, password, password_confirmation]
+              properties:
+                token: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string, minLength: 8 }
+      responses:
+        '200':
+          description: Palavra-passe redefinida
+
+  /auth/sessions:
+    get:
+      tags: [Autenticação]
+      summary: Lista sessões activas do utilizador autenticado
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Lista de sessões
+
+  /auth/sessions/others:
+    delete:
+      tags: [Autenticação]
+      summary: Encerra todas as outras sessões do utilizador
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Outras sessões encerradas
+
+  /auth/sessions/{sessionId}:
+    delete:
+      tags: [Autenticação]
+      summary: Encerra uma sessão específica do utilizador
+      security:
+        - sanctumCookie: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Sessão encerrada
+
+  /roles:
+    get:
+      tags: [Autenticação]
+      summary: Obtém a matriz institucional de perfis e permissões
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Matriz de perfis RBAC
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Indicadores globais ou filtrados pelo âmbito do perfil
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Resumo numérico de indicadores reais
+
+  /dashboard/charts:
+    get:
+      tags: [Dashboard]
+      summary: Séries estatísticas para gráficos do dashboard
+      security:
+        - sanctumCookie: []
+      responses:
+        '200':
+          description: Dados agregados dos gráficos
+
+  /departments:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista paginada de departamentos com pesquisa e filtro de estado
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer }
+        - name: per_page
+          in: query
+          schema: { type: integer }
+      responses:
+        '200': { description: Lista paginada de departamentos }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria departamento (Admin)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Departamento criado }
+
+  /departments/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe do departamento com cursos, docentes e disciplinas associadas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe completo do departamento }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza departamento (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Departamento actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina departamento sem dependências activas (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Departamento eliminado }
+        '422': { description: Departamento possui dependências associadas }
+
+  /departments/{id}/toggle-active:
+    patch:
+      tags: [Estrutura Académica]
+      summary: Activa ou desactiva departamento (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Estado actualizado }
+
+  /courses:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista cursos com departamento, directores e contagens
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: department_id, in: query, schema: { type: integer } }
+        - { name: is_active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: Lista paginada de cursos }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria curso (Admin)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Curso criado }
+
+  /courses/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe do curso com directores responsáveis, turmas e disciplinas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe do curso }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza curso (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Curso actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina curso sem turmas ou publicações (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Curso eliminado }
+
+  /teachers:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista docentes (filtrado pelo departamento quando Chefe)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista paginada }
+    post:
+      tags: [Estrutura Académica]
+      summary: Regista docente (Admin ou Chefe no próprio departamento)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Docente registado }
+
+  /teachers/availability-options:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista docentes elegíveis para gestão de disponibilidade segundo o perfil
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista de docentes acessíveis }
+
+  /teachers/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe do docente com disciplinas atribuídas, horários e indisponibilidades
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Ficha completa do docente }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza ficha do docente
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Docente actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina docente sem atribuições ou aulas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Docente eliminado }
+
+  /subjects:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista disciplinas com departamento, curso, carga semanal e tipo de sala
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista paginada }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria disciplina (Admin ou Chefe no próprio departamento)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Disciplina criada }
+
+  /subjects/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe da disciplina
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe da disciplina }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza disciplina
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Disciplina actualizada }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina disciplina sem atribuições
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Disciplina eliminada }
+
+  /rooms:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista salas com capacidade, tipo e disponibilidade
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista paginada }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria sala (Admin ou Secretaria)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Sala registada }
+
+  /rooms/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe da sala
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe da sala }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza sala
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Sala actualizada }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina sala sem aulas alocadas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Sala eliminada }
+
+  /rooms/{id}/toggle-available:
+    patch:
+      tags: [Estrutura Académica]
+      summary: Altera disponibilidade da sala
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Disponibilidade actualizada }
+
+  /classes:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista turmas (filtrado por curso quando Director)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista paginada }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria turma validando ano curricular contra duração do curso
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Turma criada }
+
+  /classes/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Detalhe da turma
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe da turma }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza turma
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Turma actualizada }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina turma sem atribuições ou horários
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Turma eliminada }
+
+  /periods:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista períodos horários por regime e dia da semana
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista de períodos }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria período horário validando sobreposição e regras institucionais
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Período criado }
+
+  /periods/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Obtém detalhes de um período horário
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhes do período }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza período horário
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Período actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina período sem aulas alocadas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Período eliminado }
+
+  /semesters:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista semestres lectivos com ano académico e datas
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista de semestres }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria semestre validando intervalo e sobreposição de datas
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Semestre criado }
+
+  /semesters/{id}:
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza semestre lectivo
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Semestre actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina semestre inactivo sem registos associados
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Semestre eliminado }
+
+  /semesters/{id}/activate:
+    post:
+      tags: [Estrutura Académica]
+      summary: Define o semestre como único semestre activo de forma transaccional
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Semestre activado }
+
+  /settings:
+    get:
+      tags: [Estrutura Académica]
+      summary: Obtém parâmetros institucionais do sistema (Admin)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Configurações actuais }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza parâmetros institucionais (Admin)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Configurações actualizadas }
+
+  /users:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista paginada de utilizadores do sistema (Admin)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string }
+        - name: is_active
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer }
+      responses:
+        '200': { description: Lista paginada }
+    post:
+      tags: [Estrutura Académica]
+      summary: Cria utilizador com perfil e âmbito validados (Admin)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Utilizador criado }
+
+  /users/options:
+    get:
+      tags: [Estrutura Académica]
+      summary: Lista departamentos, cursos e docentes para associação de contas
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Opções de associação }
+
+  /users/{id}:
+    get:
+      tags: [Estrutura Académica]
+      summary: Obtém detalhes de um utilizador
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Detalhes do utilizador }
+    put:
+      tags: [Estrutura Académica]
+      summary: Actualiza dados, perfil e vínculos do utilizador
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Utilizador actualizado }
+    delete:
+      tags: [Estrutura Académica]
+      summary: Elimina utilizador (excepto a própria conta)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Utilizador eliminado }
+
+  /users/{id}/toggle-active:
+    patch:
+      tags: [Estrutura Académica]
+      summary: Activa ou desactiva conta e encerra sessões activas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Estado actualizado }
+
+  /users/{id}/reset-password:
+    post:
+      tags: [Estrutura Académica]
+      summary: Redefine a palavra-passe do utilizador e revoga sessões
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Palavra-passe redefinida }
+
+  /users/{id}/sessions:
+    delete:
+      tags: [Estrutura Académica]
+      summary: Encerra todas as sessões activas de um utilizador
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Sessões encerradas }
+
+  /assignments/options:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Devolve semestres, turmas, disciplinas e docentes no âmbito do utilizador
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Opções para atribuição }
+
+  /assignments:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Lista paginada de atribuições turma-disciplina-docente por semestre
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista paginada de atribuições }
+    post:
+      tags: [Planeamento e Horários]
+      summary: Adiciona disciplina ao plano curricular da turma (Admin ou Director)
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '201': { description: Atribuição criada }
+
+  /assignments/{id}:
+    put:
+      tags: [Planeamento e Horários]
+      summary: Actualiza carga semanal da atribuição (Admin ou Director)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Carga actualizada }
+    delete:
+      tags: [Planeamento e Horários]
+      summary: Remove atribuição sem aulas marcadas (Admin ou Director)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Atribuição removida }
+
+  /assignments/{id}/teacher:
+    patch:
+      tags: [Planeamento e Horários]
+      summary: Atribui ou altera o docente validando conflitos e indisponibilidades
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Docente actualizado }
+
+  /teachers/{id}/availability:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Consulta períodos e indisponibilidades de um docente
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Matriz de disponibilidade }
+    put:
+      tags: [Planeamento e Horários]
+      summary: Actualiza disponibilidade semanal do docente
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Disponibilidade guardada }
+
+  /schedules:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Lista aulas visíveis conforme perfil, publicação, semestre, curso, turma, docente, sala ou regime
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: course_id, in: query, schema: { type: integer } }
+        - { name: academic_class_id, in: query, schema: { type: integer } }
+        - { name: teacher_id, in: query, schema: { type: integer } }
+        - { name: room_id, in: query, schema: { type: integer } }
+        - { name: regime, in: query, schema: { type: string, enum: [laboral, pos-laboral] } }
+        - { name: day_of_week, in: query, schema: { type: integer, minimum: 0, maximum: 5 } }
+      responses:
+        '200': { description: Lista de aulas e metadados de publicação }
+    post:
+      tags: [Planeamento e Horários]
+      summary: Cria aula manual após validação de todas as restrições obrigatórias e sobreposição real
+      security: [{ sanctumCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [semester_id, assignment_id, period_id, room_id]
+              properties:
+                semester_id: { type: integer }
+                assignment_id: { type: integer }
+                period_id: { type: integer }
+                room_id: { type: integer }
+                teacher_id: { type: [integer, 'null'] }
+      responses:
+        '201': { description: Aula criada }
+        '422': { description: Conflito obrigatório detectado }
+
+  /schedules/options:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Devolve semestres, cursos, turmas, docentes, salas, períodos e atribuições no âmbito do utilizador
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Opções de filtragem e edição }
+
+  /schedules/grid:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Grelha horária estruturada por vista (turma, docente, sala, curso ou geral)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: view, in: query, schema: { type: string, enum: [class, teacher, room, course, general] } }
+        - { name: target_id, in: query, schema: { type: integer } }
+        - { name: regime, in: query, schema: { type: string, enum: [laboral, pos-laboral] } }
+      responses:
+        '200': { description: Matriz de períodos e aulas visíveis }
+
+  /schedules/preview:
+    post:
+      tags: [Planeamento e Horários]
+      summary: Executa simulação do motor inteligente em 2 fases sem gravar na base de dados
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Pré-visualização, pontuação de qualidade e diagnóstico }
+
+  /schedules/generate:
+    post:
+      tags: [Planeamento e Horários]
+      summary: Executa o motor inteligente de geração automática de horários (síncrono ou em fila)
+      security: [{ sanctumCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [semester_id]
+              properties:
+                semester_id: { type: integer }
+                course_id: { type: [integer, 'null'] }
+                regime: { type: [string, 'null'], enum: [laboral, pos-laboral, null] }
+                mode: { type: string, enum: [missing_only, regenerate] }
+                preview_only: { type: boolean }
+                replace_existing: { type: boolean }
+                async: { type: boolean }
+      responses:
+        '200': { description: Execução concluída com diagnóstico e métricas de optimização }
+        '202': { description: Execução enfileirada para processamento assíncrono }
+
+  /schedules/runs:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Lista histórico recente de execuções do motor inteligente
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Lista de execuções }
+
+  /schedules/runs/{id}:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Consulta estado, métricas e aulas propostas de uma execução do motor
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhes da execução }
+
+  /schedules/runs/{id}/apply:
+    post:
+      tags: [Planeamento e Horários]
+      summary: Grava transaccionalmente na base de dados as aulas de uma simulação prévia
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Horários gravados com sucesso }
+
+  /schedules/conflicts:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Lista conflitos obrigatórios detectados no semestre/âmbito
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: course_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Conflitos detectados }
+
+  /schedules/validate:
+    post:
+      tags: [Planeamento e Horários]
+      summary: Valida integridade, conflitos e atribuições pendentes antes da publicação
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Relatório de prontidão e conflitos }
+
+  /schedules/clear:
+    delete:
+      tags: [Planeamento e Horários]
+      summary: Limpa horários de um semestre/curso/regime após confirmação explícita
+      security: [{ sanctumCookie: [] }]
+      responses:
+        '200': { description: Aulas removidas }
+
+  /schedules/{id}:
+    put:
+      tags: [Planeamento e Horários]
+      summary: Move ou altera período, sala e docente de uma aula validando conflitos
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Aula actualizada }
+        '422': { description: Conflito obrigatório detectado }
+    delete:
+      tags: [Planeamento e Horários]
+      summary: Remove uma aula específica do horário
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Aula removida }
+
+  /schedules/export/{format}:
+    get:
+      tags: [Planeamento e Horários]
+      summary: Exporta a grelha visível de horários em PDF ou XLSX com cabeçalho institucional
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: format, in: path, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: view, in: query, schema: { type: string, enum: [class, teacher, room, course, general] } }
+        - { name: target_id, in: query, schema: { type: integer } }
+        - { name: regime, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Ficheiro binário PDF ou XLSX }
+
+  /public/options:
+    get:
+      tags: [Portal Público]
+      summary: Opções de filtragem para o portal público (apenas cursos publicados; docentes apenas se autorizado)
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: course_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Semestres, cursos publicados, turmas e configuração pública }
+
+  /public/schedules:
+    get:
+      tags: [Portal Público]
+      summary: Consulta pública de horários exclusivamente publicados
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: academic_year, in: query, schema: { type: string } }
+        - { name: course_id, in: query, schema: { type: integer } }
+        - { name: academic_class_id, in: query, schema: { type: integer } }
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: regime, in: query, schema: { type: string, enum: [laboral, pos-laboral] } }
+        - { name: teacher_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Horários publicados e períodos }
+        '403': { description: Pesquisa pública por docente desactivada institucionalmente }
+
+  /public/schedules/export/{format}:
+    get:
+      tags: [Portal Público]
+      summary: Exporta horários publicados em PDF ou XLSX sem necessidade de login
+      parameters:
+        - { name: format, in: path, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+      responses:
+        '200': { description: Documento PDF ou XLSX oficial }
+
+  /publications:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Lista estado de aprovação e publicação de cada curso no semestre
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Lista de publicações e métricas de prontidão }
+
+  /publications/courses/{course}:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Detalhe completo de um curso para validação, conflitos, aulas e versões
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: course, in: path, required: true, schema: { type: integer } }
+        - { name: semester_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Detalhe de validação do curso }
+
+  /publications/courses/{course}/export/{format}:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Exporta horário de um curso em PDF ou XLSX incluindo versão e estado
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: course, in: path, required: true, schema: { type: integer } }
+        - { name: format, in: path, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+      responses:
+        '200': { description: Documento PDF ou XLSX }
+
+  /publications/transition:
+    post:
+      tags: [Publicação e Auditoria]
+      summary: Transita o estado do horário (draft -> in_validation -> approved -> published -> archived) com segregação de funções
+      security: [{ sanctumCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [semester_id, course_id, target_status]
+              properties:
+                semester_id: { type: integer }
+                course_id: { type: integer }
+                target_status: { type: string, enum: [draft, in_validation, approved, published, archived] }
+                notes: { type: string }
+      responses:
+        '200': { description: Estado actualizado e versão imutável gravada }
+
+  /publications/versions:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Lista histórico imutável de versões de horários
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: course_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Lista de versões }
+
+  /publications/versions/compare:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Compara duas versões indicando aulas adicionadas, removidas e alteradas
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: base_version_id, in: query, required: true, schema: { type: integer } }
+        - { name: target_version_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Diferenças estruturadas entre versões }
+
+  /publications/versions/{version}:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Consulta snapshot completo de uma versão anterior
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: version, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Snapshot completo da versão }
+
+  /publications/versions/{version}/restore:
+    post:
+      tags: [Publicação e Auditoria]
+      summary: Restaura uma versão anterior para rascunho após revalidação de conflitos
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: version, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Versão restaurada em novo rascunho }
+
+  /reports/{type}:
+    get:
+      tags: [Relatórios]
+      summary: Gera qualquer um dos 10 relatórios institucionais filtrados pelo perfil RBAC
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [schedules_by_course, schedules_by_class, schedules_by_teacher, room_occupancy, weekly_distribution, lessons_by_regime, publication_stats, change_history, conflicts_and_quality, teacher_workload] } }
+        - { name: semester_id, in: query, schema: { type: integer } }
+        - { name: course_id, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Dados, KPIs, série gráfica e tabela do relatório }
+
+  /reports/{type}/export/{format}:
+    get:
+      tags: [Relatórios]
+      summary: Exporta relatório institucional em PDF ou XLSX
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string } }
+        - { name: format, in: path, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+      responses:
+        '200': { description: Documento PDF ou XLSX }
+
+  /audit-logs:
+    get:
+      tags: [Publicação e Auditoria]
+      summary: Consulta registos de auditoria do sistema (Admin e Direcção)
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: user_id, in: query, schema: { type: integer } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Registos paginados }
+
+components:
+  securitySchemes:
+    sanctumCookie:
+      type: apiKey
+      in: cookie
+      name: laravel_session
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string }
+        version: { type: string }
+        database: { type: string, enum: [connected, unavailable] }
+        timestamp: { type: string, format: date-time }
+
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role:
+          type: string
+          enum: [admin, director, chefe, docente, secretaria, direccao]
+        is_active: { type: boolean }
+        course_id: { type: [integer, 'null'] }
+        department_id: { type: [integer, 'null'] }
+        teacher_id: { type: [integer, 'null'] }
